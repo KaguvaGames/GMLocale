@@ -20,6 +20,19 @@ The demo (`source/GMLocale_gml`) lets you pick one of 22 languages and see its n
 the system's formatters or the built-in CLDR data, plus a page of mixed Arabic / Hebrew / English text as stored and as
 drawn. It tests itself unattended (see [Testing](#testing)).
 
+## When to use it
+
+**A good choice for:**
+
+- Games in several languages: numbers, money, dates, plurals and sorted names written the way each language does it.
+- Score lists and pictures that must show the same text on every device, with its built-in language data.
+
+**Better with something else:**
+
+- A game in one language: a few lines of GML do it faster (0.011 against 0.015 ms for a number on our Windows PC).
+- Sorting long lists when the language's order doesn't matter: GameMaker's array_sort took 0.13 ms for 500 names, this one 2.8 ms.
+- Drawing Hindi, Thai and other scripts whose letters change shape together: use GMHarfBuzz.
+
 ## Two sources, and what can differ by platform
 
 | | Windows | macOS / iOS | Linux | Android | HTML5 |
