@@ -1,0 +1,299 @@
+[gml_api]
+module GMLocale;
+
+// GMLocale: the player's languages and region, plural rules, numbers, money, compact numbers, dates, relative time, lists, sorting
+// that follows the language, and mixed left-to-right / right-to-left text, for GameMaker on Windows, macOS, Linux, Android, iOS
+// and HTML5.
+//
+// Two sources. The system's formatters (ICU on Windows, Linux and Android 12+, Foundation on macOS and iOS, Intl in browsers) give
+// what the player's device shows everywhere else. The CLDR data built into the extension (CLDR 49.1, 420 locales) gives the same
+// text on every platform: locale_set_source(LocaleSource.Cldr). Plural rules always come from the built-in CLDR data and bidi from
+// SheenBidi, so those never differ by platform.
+//
+// A locale is a BCP 47 tag ("en-US", "pt-BR", "zh-Hant-TW", "sr-Latn"). Every function that takes a tag uses the current locale
+// (locale_set_current, at first the device's) when the tag is "". Most games use the functions of the script GMLocale_Tools,
+// which have optional arguments and give structs and arrays; the functions here are the ones behind them.
+//
+// Nothing throws: a function that can't do its work returns "" (or NaN, or -1) and locale_last_error says why.
+
+[global, bind = typed_gml]
+enum LocaleError : int32
+{
+    Ok = 0,
+    InvalidArgument = -1,
+    NotReady = -2,   // HTML5 only: the WebAssembly part is still loading (see locale_is_ready)
+    Failed = -3      // anything else; locale_last_error says what
+}
+
+[global, bind = typed_gml]
+enum LocaleSource : int32
+{
+    System = 0, // the platform's formatters where it has them, the built-in CLDR data where it doesn't (the default)
+    Cldr = 1    // only the built-in CLDR data: the same text on every platform and every OS version
+}
+
+[global, bind = typed_gml]
+enum LocaleNumberStyle : int32
+{
+    Decimal = 0,
+    Percent = 1,     // 0.25 -> "25%"
+    Currency = 2,
+    CompactShort = 3, // 1234 -> "1.2K"
+    CompactLong = 4,  // 1234 -> "1.2 thousand"
+    Scientific = 5    // 12345 -> "1.235E4"
+}
+
+[global, bind = typed_gml]
+enum LocaleDateStyle : int32
+{
+    None = -1,
+    Full = 0,   // Friday, December 25, 2026
+    Long = 1,   // December 25, 2026
+    Medium = 2, // Dec 25, 2026
+    Short = 3   // 12/25/26
+}
+
+[global, bind = typed_gml]
+enum LocaleStrength : int32
+{
+    Primary = 0,   // letters only: a = A = á
+    Secondary = 1, // and accents: a = A < á
+    Tertiary = 2   // and case: a < A < á (the default)
+}
+
+[global, bind = typed_gml]
+enum LocaleDirection : int32
+{
+    Auto = 0, // as a base direction: from the first strong letter; as a result: no strong letter
+    LeftToRight = 1,
+    RightToLeft = 2
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// General
+// ---------------------------------------------------------------------------------------------------------------------
+
+// "GMLocale 1.0.0"
+[global, bind = typed_gml]
+function locale_get_version() : string;
+
+// Always true, except on HTML5 for a moment when the game starts, in browsers that load the WebAssembly part late
+[global, bind = typed_gml]
+function locale_is_ready() : bool;
+
+// LocaleError of the last call (Ok when it worked)
+[global, bind = typed_gml]
+function locale_last_error_code() : int32;
+
+// Message of the last call that failed ("" after a call that worked)
+[global, bind = typed_gml]
+function locale_last_error() : string;
+
+// LocaleSource.System (the default) or LocaleSource.Cldr. Changes every function from now on.
+[global, bind = typed_gml]
+function locale_set_source(source : int32) : int32;
+
+[global, bind = typed_gml]
+function locale_get_source() : int32;
+
+// What the system side is on this platform: "ICU 74.2", "Windows ICU 72.1", "Foundation", "Intl", or "none" (then everything is
+// CLDR). "CLDR 49.1.0" while the source is LocaleSource.Cldr.
+[global, bind = typed_gml]
+function locale_get_backend() : string;
+
+// Where one kind of result comes from now: "system" or "cldr" (or "sheenbidi" for "bidi"). Kinds: number, compact, currency,
+// date, relative, list, collation, display_name, plural, bidi. "plural" is always "cldr", "bidi" always "sheenbidi".
+[global, bind = typed_gml]
+function locale_feature_source(kind : string) : string;
+
+// The CLDR version of the built-in data: "49.1.0"
+[global, bind = typed_gml]
+function locale_cldr_version() : string;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The device and the current locale
+// ---------------------------------------------------------------------------------------------------------------------
+
+// The player's languages in their order of preference, as tags joined with ",": "es-MX,en-US". Use locale_get_preferred_languages
+// (GMLocale_Tools) for an array.
+[global, bind = typed_gml]
+function __locale_preferred_languages() : string;
+
+// The locale of the device's formats (Windows regional settings, Android/iOS region, the browser's language): "en-GB". It can
+// differ from the first preferred language (an English menu with German dates).
+[global, bind = typed_gml]
+function locale_get_device_locale() : string;
+
+// The device's region, ISO 3166 ("US", "DE"); "" when it can't be known (some browsers)
+[global, bind = typed_gml]
+function locale_get_device_region() : string;
+
+// The locale every function uses when its tag is "": at first locale_get_device_locale()
+[global, bind = typed_gml]
+function locale_set_current(tag : string) : int32;
+
+[global, bind = typed_gml]
+function locale_get_current() : string;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Tags
+// ---------------------------------------------------------------------------------------------------------------------
+
+// "EN_us" -> "en-US", "iw" -> "he", "en_US.UTF-8" -> "en-US"
+[global, bind = typed_gml]
+function locale_canonicalize(tag : string) : string;
+
+// Adds the likely script and region: "zh-TW" -> "zh-Hant-TW", "sr" -> "sr-Cyrl-RS", "ar" -> "ar-Arab-EG"
+[global, bind = typed_gml]
+function locale_maximize(tag : string) : string;
+
+// The shortest tag that means the same: "zh-Hant-TW" -> "zh-TW", "en-Latn-US" -> "en"
+[global, bind = typed_gml]
+function locale_minimize(tag : string) : string;
+
+// The best of the game's languages (joined with ",": "en,es,pt-BR,ja") for the player's preferred languages, or fallback when
+// none fits. preferred: tags joined with ",", or "" for the device's.
+[global, bind = typed_gml]
+function __locale_negotiate(supported : string, preferred : string, fallback : string) : string;
+
+// Name of a locale in a language: locale_get_display_name("de-CH", "fr") -> "allemand (Suisse)". in_tag "" = the current
+// locale, the same tag = its own name ("Deutsch (Schweiz)"). The CLDR data has only own names and English names.
+[global, bind = typed_gml]
+function locale_get_display_name(tag : string, in_tag : string) : string;
+
+// True for Arabic, Hebrew, Persian, Urdu, ... ("" = current)
+[global, bind = typed_gml]
+function locale_is_right_to_left(tag : string) : bool;
+
+// 0 = Sunday ... 6 = Saturday: the first day of the week in the locale's region
+[global, bind = typed_gml]
+function locale_get_first_day_of_week(tag : string) : int32;
+
+// True where clocks show 13:00 rather than 1:00 PM
+[global, bind = typed_gml]
+function locale_uses_24_hour(tag : string) : bool;
+
+// "metric", "US" or "UK"
+[global, bind = typed_gml]
+function locale_get_measurement_system(tag : string) : string;
+
+// The currency of the locale's region, ISO 4217: "USD" for "en-US", "EUR" for "de"
+[global, bind = typed_gml]
+function locale_get_currency(tag : string) : string;
+
+// The locales of the built-in data joined with ","
+[global, bind = typed_gml]
+function __locale_available() : string;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Plurals (always CLDR)
+// ---------------------------------------------------------------------------------------------------------------------
+
+// The plural category of a number: "zero", "one", "two", "few", "many" or "other". locale_plural(1, "en") -> "one",
+// locale_plural(3, "ru") -> "few", locale_plural(1.5, "fr") -> "one"
+[global, bind = typed_gml]
+function locale_plural(number : real, tag : string) : string;
+
+// The same for a number as it is written, because "1.0" and "1" differ in some languages: locale_plural_text("1.0", "en") -> "other"
+[global, bind = typed_gml]
+function locale_plural_text(number : string, tag : string) : string;
+
+// Ordinal category: 1 -> "one" (1st), 2 -> "two" (2nd), 3 -> "few" (3rd), 4 -> "other" (4th) in English
+[global, bind = typed_gml]
+function locale_plural_ordinal(number : real, tag : string) : string;
+
+// The categories a language uses, joined with ",": "one,other" for English, "one,few,many,other" for Russian
+[global, bind = typed_gml]
+function __locale_plural_categories(tag : string, ordinal : bool) : string;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Numbers
+// ---------------------------------------------------------------------------------------------------------------------
+
+// style: LocaleNumberStyle. options: "min=0;max=2;group=0;cur=EUR;disp=narrow;acc=1;sign=always;latin=1;sig=3;int=2" (any of them;
+// see locale_format_number in GMLocale_Tools). Money needs cur=.
+[global, bind = typed_gml]
+function __locale_format_number(value : real, style : int32, options : string, tag : string) : string;
+
+// A number typed or shown in the locale's way back into a real: "1.234,5" -> 1234.5 in German, "٣٫٥" -> 3.5 in Arabic, "25 %" ->
+// 0.25. Groups, the locale's own digits, signs, % and currency signs are understood. NaN when there is no number in it.
+[global, bind = typed_gml]
+function __locale_parse_number(text : string, tag : string) : real;
+
+// The number symbols as JSON: {"decimal":",","group":".","percent":"%","plus":"+","minus":"-","infinity_sign":"∞","nan_sign":"NaN",...}
+[global, bind = typed_gml]
+function __locale_symbols(tag : string) : string;
+
+// "$", "US$", "€", "USD": display 0 symbol, 1 narrow, 2 code
+[global, bind = typed_gml]
+function locale_get_currency_symbol(code : string, display : int32, tag : string) : string;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Dates and times. A date is a GameMaker date (date_current_datetime(), date_create_datetime()): its fields are shown as they
+// are, with no time zone conversion.
+// ---------------------------------------------------------------------------------------------------------------------
+
+// date_style and time_style: LocaleDateStyle (None leaves that part out)
+[global, bind = typed_gml]
+function __locale_format_date(datetime : real, date_style : int32, time_style : int32, tag : string) : string;
+
+// By the fields wanted, in the locale's order: "yMMMd" -> "Dec 25, 2026" (en) / "25 déc. 2026" (fr), "MMMMd", "EEEEd", "jm"
+// (j = the locale's hour cycle), "Hms". Letters as in CLDR / ICU skeletons.
+[global, bind = typed_gml]
+function __locale_format_skeleton(datetime : real, skeleton : string, tag : string) : string;
+
+// The CLDR pattern for date and time styles ("MMM d, y, h:mm a")
+[global, bind = typed_gml]
+function locale_get_date_pattern(date_style : int32, time_style : int32, tag : string) : string;
+
+// month 1-12; width 0 wide ("January"), 1 abbreviated ("Jan"), 2 narrow ("J"); the form that stands alone (for a calendar title)
+[global, bind = typed_gml]
+function locale_get_month_name(month : int32, width : int32, tag : string) : string;
+
+// day 0 = Sunday ... 6 = Saturday (as date_get_weekday); width 0 wide, 1 abbreviated, 2 narrow, 3 short ("Su")
+[global, bind = typed_gml]
+function locale_get_weekday_name(day : int32, width : int32, tag : string) : string;
+
+// "in 3 days", "2 hours ago". unit: "year", "quarter", "month", "week", "day", "hour", "minute", "second". flags: 1 short
+// ("3 hr. ago"), 2 words where the language has them ("yesterday", "tomorrow", "now" for -1, 1, 0)
+[global, bind = typed_gml]
+function __locale_format_relative(value : real, unit : string, flags : int32, tag : string) : string;
+
+// items joined with the character 0x1F; type 0 "a, b, and c", 1 "a, b, or c", 2 units "3 ft, 7 in", 3 short "a, b, & c"
+[global, bind = typed_gml]
+function __locale_format_list(items : string, type : int32, tag : string) : string;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Sorting
+// ---------------------------------------------------------------------------------------------------------------------
+
+// -1, 0 or 1. options: LocaleStrength + 4 for numbers by value ("item 2" before "item 10")
+[global, bind = typed_gml]
+function __locale_compare(a : string, b : string, options : int32, tag : string) : int32;
+
+// items joined with the character 0x1F; returns the order as indices from 0 joined with ","; stable
+[global, bind = typed_gml]
+function __locale_sort(items : string, options : int32, tag : string) : string;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Mixed left-to-right and right-to-left text (SheenBidi, the Unicode Bidirectional Algorithm)
+// ---------------------------------------------------------------------------------------------------------------------
+
+// The text in the order a plain text drawer (draw_text) must draw it, left to right: runs reordered, right-to-left runs reversed
+// with their brackets mirrored. shape: join Arabic letters into their connected forms (the font needs the Arabic presentation
+// forms, as Noto Sans Arabic and Arial have). Line breaks are kept; each line is ordered on its own.
+[global, bind = typed_gml]
+function locale_bidi_visual(text : string, base_direction : int32, shape : bool) : string;
+
+// The runs of the text in display order as JSON: {"base":1,"runs":[{"text":"...","start":0,"length":5,"level":1},...]}; level odd =
+// right to left. start/length count characters from 0 in the text as given.
+[global, bind = typed_gml]
+function __locale_bidi_runs(text : string, base_direction : int32) : string;
+
+// LocaleDirection of the first strong letter (Auto when there is none, as in "123 !")
+[global, bind = typed_gml]
+function locale_bidi_direction(text : string) : int32;
+
+// Arabic letters in their joined forms, still in reading order (for a drawer that orders text itself but doesn't join letters)
+[global, bind = typed_gml]
+function locale_shape_arabic(text : string) : string;
