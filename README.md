@@ -87,8 +87,14 @@ So everything here was built; it works next to a string-table library (use `loca
 | HTML5 (headless Edge) | PASS | `44649a8c…` | Browser Intl |
 | Android 15 emulator arm64 | PASS | `44649a8c…` | Android ICU 75.1 |
 | iOS 27.2 simulator (iPhone 17) | PASS | `44649a8c…` | Foundation |
+| Pixel 9 (real phone) | PASS | `44649a8c…` | Android ICU 78.3: sorting and language names; numbers, dates, lists and relative time from CLDR (see below) |
+| iPhone 13 (real phone) | PASS | `44649a8c…` | Foundation |
 
-Not run on real phones yet. The C++ alone: `bash tests/run.sh` (127 fixed checks, checksum `352de39728e2abf1` on Linux x64
+Both phones also pressed all 39 buttons and asked for no permissions. On the Pixel 9 the system's ICU is found, but its
+number, date, list and relative-time functions are not, so those come from the built-in CLDR data there (the Android 15
+emulator's ICU 75.1 has them all). The results are still right; they just don't come from the phone's own formatter.
+
+The C++ alone: `bash tests/run.sh` (127 fixed checks, checksum `352de39728e2abf1` on Linux x64
 and macOS arm64, also under the address and undefined-behaviour sanitizers with `SAN=1`); `bash tests/run.sh compare` prints
 the system's results next to the CLDR ones.
 
@@ -114,7 +120,8 @@ language. Lower is faster.
 GMLocale costs a little more than hand-written GML for one language, and gives every language. The same self-test on
 the other machines (number / plural / sort / bidi): Mac mini 5.4 µs / 0.9 µs / 0.9 ms / 3.3 µs; Ubuntu VM 42.8 µs /
 9.7 µs / 5.9 ms / 32.9 µs; HTML5 in Edge 60.3 µs / 26.8 µs / 5.1 ms / 39.0 µs; iOS simulator 9.8 µs / 4.6 µs / 1.0 ms / 16.5 µs; Android emulator
-73.9 µs / 62.1 µs / 1.2 ms / 72.9 µs (on Android every extension call crosses Java, about 60 µs each, so prefer the
+73.9 µs / 62.1 µs / 1.2 ms / 72.9 µs; Pixel 9 48.4 µs / 42.5 µs / 1.4 ms / 45.0 µs; iPhone 13 10.6 µs / 5.4 µs / 0.9 ms /
+8.1 µs (on Android every extension call crosses Java, about 60 µs each, so prefer the
 functions that take a whole list, such as `locale_sort`). Asking the system's formatter instead of
 the built-in data costs about 25 µs per number on Windows and macOS (ICU, Foundation).
 
