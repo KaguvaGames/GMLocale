@@ -4,6 +4,8 @@ The player's languages and region, plural rules for every language, numbers, per
 each language), dates, times and "3 minutes ago", lists, sorting that follows the language, and mixed left-to-right /
 right-to-left text that `draw_text` can show, for GameMaker on **Windows, macOS, Linux, Android, iOS and HTML5**.
 
+![The demo: one page of numbers, money, dates and sorting for each language](docs/pictures/languages.png)
+
 ```gml
 var _lang = locale_negotiate(["en", "es", "pt-BR", "ar"]);       // the best of the game's languages for this player
 locale_format_number(1234567.891);                                // "1,234,567.891" / "1.234.567,891" / "١٬٢٣٤٬٥٦٧٫٨٩١"
